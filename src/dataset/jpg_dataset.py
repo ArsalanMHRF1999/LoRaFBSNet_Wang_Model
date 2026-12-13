@@ -6,7 +6,15 @@ import torch
 from torch.utils.data import Dataset
 import torchvision.transforms as transforms
 from src.utils.dataset_configs import baseline_configs
+from src.utils.paths import JPG_ROOT, DATA_ROOT
 
+def prepare_all_splits(splits=("train", "val", "test")):
+    for split in splits:
+        avi_split_dir = DATA_ROOT / split
+        jpg_split_dir = JPG_ROOT / split
+        print(f"Extracting {split}: {avi_split_dir} -> {jpg_split_dir}", flush=True)
+        extract_avi_split_to_jpg(avi_split_dir, jpg_split_dir)
+    print("Done extracting all splits.", flush=True)
 
 def extract_avi_split_to_jpg(avi_split_dir: Path, jpg_split_dir: Path):
     """

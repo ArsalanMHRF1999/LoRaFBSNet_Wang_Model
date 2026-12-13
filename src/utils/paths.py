@@ -52,6 +52,8 @@ if IS_KAGGLE:
         "/kaggle/working/feedback_weights"
     )
 
+    JPG_ROOT = Path("/kaggle/working/ucf101_jpg")
+
 
 else:
 
