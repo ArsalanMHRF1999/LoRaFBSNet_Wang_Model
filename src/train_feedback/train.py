@@ -9,7 +9,7 @@ import matplotlib.pyplot as plt
 from src.utils.paths import OUTPUT_ROOT
 from src.utils.train_helper import set_feedback_train_mode, configure_feedback_training
 from src.model.lorafb_snet import ConvRecurrentContainer
-
+from src.model.hooks import FeedbackStabilityMonitor
 
 _STOP_REQUESTED = False
 
@@ -341,6 +341,9 @@ def train_model(
     interrupted_reason = None
 
     try:
+        monitor = FeedbackStabilityMonitor(model)
+        probe_clips, _ = next(iter(train_loader))
+        probe_clips = probe_clips.to(device, non_blocking=True).permute(1, 0, 2, 3, 4).contiguous()
         for epoch in range(start_epoch, num_epochs):
             if _STOP_REQUESTED:
                 interrupted_reason = "Stop/SIGTERM signal received before epoch start."
@@ -386,7 +389,22 @@ def train_model(
                 criterion,
                 device
             )
+            was_training = model.training
+            model.eval()
+            diag = monitor.measure_batch(probe_clips)
+            if was_training:
+                set_feedback_train_mode(model)
 
+            print(
+                f"[Diag E{epoch+1}] "
+                f"fb/orig={diag['fb_to_orig_ratio']:.4f} | "
+                f"orig_norm={diag['orig_fusion_norm']:.1f} | "
+                f"fb_norm={diag['fb_fusion_norm']:.1f} | "
+                f"stage_norm={diag['stage_out_norm']:.1f} | "
+                f"sn_rate={diag['container_sn_rate']:.4f} | "
+                f"fb_sn_rate={diag['feedback_sn_rate']:.4f}",
+                flush=True
+            )
             scheduler.step()
 
             history["train_loss"].append(train_loss)
