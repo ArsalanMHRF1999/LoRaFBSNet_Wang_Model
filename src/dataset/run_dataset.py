@@ -10,7 +10,7 @@ def dataset_report():
     print("Number of videos:")
     # print("Train:", len(train_dataset.samples))
     # print("Validation:", len(val_dataset.samples))
-    print("Test:", len(test_dataset.samples))
+    print("Test:", len(test_dataset))
 
     print("\nNumber of generated clips:")
     # print("Train:", len(train_dataset))
