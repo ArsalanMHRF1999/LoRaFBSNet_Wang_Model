@@ -1,0 +1,18 @@
+{
+    "id": "mohammadmehranfar/lorafb-snet-experiments",
+    "title": "LoRaFB-SNet Experiments",
+    "code_file": "main.py",
+    "language": "python",
+    "kernel_type": "script",
+    "is_private": false,
+    "enable_gpu": true,
+    "enable_internet": true,
+    "competition_sources": [],
+    "kernel_sources": [],
+    "model_sources": [
+        "mohammadmehranfar/lora-weights/pytorch/default/1"
+    ],
+    "dataset_sources": [
+        "matthewjansen/ucf101-action-recognition"
+    ]
+}
