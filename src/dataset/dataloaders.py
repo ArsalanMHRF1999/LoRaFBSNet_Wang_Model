@@ -1,12 +1,11 @@
 from pathlib import Path
 from torch.utils.data import DataLoader
 from src.utils.dataset_configs import FRAMES_PER_CLIP, STEP_BETWEEN_CLIPS, BATCH_SIZE, NUM_WORKERS
-from src.dataset.jpg_dataset import UCF101JpgClips, prepare_all_splits
+from src.dataset.jpg_dataset import UCF101JpgClips
 from src.utils.paths import JPG_ROOT
 
 
 def create_dataloaders(split):
-    prepare_all_splits()
     split_dir = JPG_ROOT / split
     if not split_dir.exists():
         raise FileNotFoundError(
