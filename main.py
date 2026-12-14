@@ -1,5 +1,5 @@
 from src.dataset.run_dataset import dataset_report
-from src.dataset.jpg_dataset import prepare_all_splits
+from dataset.decord_dataset import prepare_all_splits
 from src.evaluation.evaluate_pretrained import evaluate_model
 from src.utils.paths import WEIGHTS_ROOT
 from torch import nn
@@ -11,7 +11,6 @@ from src.train_feedback.train import train_model
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 NUM_CLASSES = 101
 # model = create_model_with_feedback(WEIGHTS_ROOT, feedback_connection=[(4, 3)], num_classes=NUM_CLASSES, device=DEVICE)
-prepare_all_splits()
 dataset_report()
 # test_dataset, test_video_loader = create_dataloaders("test")
 # criterion = nn.CrossEntropyLoss()
