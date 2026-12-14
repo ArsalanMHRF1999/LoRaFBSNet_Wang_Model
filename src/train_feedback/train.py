@@ -320,6 +320,7 @@ def train_model(
         "val_loss": [],
         "val_acc": [],
         "lr": [],
+        "diag": []
     }
 
     if resume:
@@ -412,6 +413,7 @@ def train_model(
             history["val_loss"].append(val_loss)
             history["val_acc"].append(val_acc)
             history["lr"].append(current_lr)
+            history["diag"].append(diag)
 
             print(f"\nTrain Loss: {train_loss:.4f}", flush=True)
             print(f"Train Acc:  {train_acc:.2f}%", flush=True)
@@ -519,6 +521,8 @@ def train_model(
         raise
 
     finally:
+        if "monitor" in locals() and monitor is not None:
+            monitor.remove()
         # Always flush plots & history if at least 1 epoch was recorded, and restore signal handlers
         if len(history.get("train_acc", [])) > 0:
             _save_plots_and_history(history, OUTPUT_ROOT)
