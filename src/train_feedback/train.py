@@ -28,17 +28,31 @@ def _save_plots_and_history(history, out_dir, suffix=""):
     out_dir.mkdir(parents=True, exist_ok=True)
     tag = f"_{suffix}" if suffix else ""
 
-    # Save history in both NPZ and JSON formats
-    np_payload = {
-        key: np.asarray(value)
-        for key, value in history.items()
-    }
+    # Save numeric series in NPZ format
+    np_payload = {}
+    for key, value in history.items():
+        if isinstance(value, list) and all(isinstance(v, (int, float, np.number)) for v in value):
+            np_payload[key] = np.asarray(value, dtype=np.float64)
     np.savez(out_dir / f"training_history{tag}.npz", **np_payload)
 
-    json_payload = {
-        key: [float(v) for v in value]
-        for key, value in history.items()
-    }
+    # Save full history (including `diag` dicts) cleanly in JSON format
+    json_payload = {}
+    for key, value in history.items():
+        if isinstance(value, list) and all(isinstance(v, (int, float, np.number)) for v in value):
+            json_payload[key] = [float(v) for v in value]
+        elif key == "diag" and isinstance(value, list):
+            json_payload[key] = [
+                {
+                    k: float(val) if isinstance(val, (int, float, np.number)) else val
+                    for k, val in item.items()
+                }
+                if isinstance(item, dict)
+                else item
+                for item in value
+            ]
+        else:
+            json_payload[key] = value
+
     with open(out_dir / f"training_history{tag}.json", "w") as f:
         json.dump(json_payload, f, indent=2)
 
