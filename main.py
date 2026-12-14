@@ -1,5 +1,4 @@
 from src.dataset.run_dataset import dataset_report
-from dataset.decord_dataset import prepare_all_splits
 from src.evaluation.evaluate_pretrained import evaluate_model
 from src.utils.paths import WEIGHTS_ROOT
 from torch import nn
