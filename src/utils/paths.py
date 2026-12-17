@@ -12,6 +12,9 @@ FEEDBACK_CONFIGS = {
 # =====================================
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
+SPLIT_ROOT = PROJECT_ROOT / "ucfTrainTestlist" / "trainlist01.txt"  # relative to PROJECT_ROOT
+CLASS_IND = PROJECT_ROOT / "ucfTrainTestlist" / "classInd.txt"  # relative to PROJECT_ROOT
+
 
 # =====================================
 # Environment detection

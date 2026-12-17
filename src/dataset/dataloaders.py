@@ -1,9 +1,8 @@
 from pathlib import Path
 from torch.utils.data import DataLoader
 from src.utils.dataset_configs import FRAMES_PER_CLIP, STEP_BETWEEN_CLIPS, BATCH_SIZE, NUM_WORKERS
-from src.utils.paths import DATA_ROOT
-from src.dataset.decord_dataset import DecordUCF101Dataset  # assuming you save DecordUCF101Dataset here
-
+from src.utils.paths import DATA_ROOT, SPLIT_ROOT, CLASS_IND
+from src.dataset.decord_dataset import UCF101DecordDataset
 
 def create_dataloaders(split):
     split_dir = Path(DATA_ROOT) / split
@@ -20,16 +19,20 @@ def create_dataloaders(split):
         common_loader_args["prefetch_factor"] = 2
 
     if split == "train":
-        dataset = DecordUCF101Dataset(
-            split_dir=split_dir,
+        dataset = UCF101DecordDataset(
+            split_file=SPLIT_ROOT,
+            class_ind_file=CLASS_IND,
+            video_root=DATA_ROOT,
             frames_per_clip=FRAMES_PER_CLIP,
             step_between_clips=STEP_BETWEEN_CLIPS,
             train=True,
         )
         loader = DataLoader(dataset, shuffle=True, **common_loader_args)
     elif split in ("val", "test"):
-        dataset = DecordUCF101Dataset(
-            split_dir=split_dir,
+        dataset = UCF101DecordDataset(
+            split_file=SPLIT_ROOT,
+            class_ind_file=CLASS_IND,
+            video_root=DATA_ROOT,
             frames_per_clip=FRAMES_PER_CLIP,
             step_between_clips=STEP_BETWEEN_CLIPS,
             train=False,
