@@ -25,7 +25,7 @@ def create_model(weights_path, num_classes, device):
     # ==========================================
     model = lorafb_snet18(num_classes=num_classes, cnf="ADD")
     set_backend(model, 'cupy', neuron.BaseNode, (ConvRecurrentContainer,))
-    set_step_mode(model, 'm',(ConvRecurrentContainer,))
+    set_step_mode(model, 's',())
 
     # ==========================================
     # 2. Load pretrained weights
