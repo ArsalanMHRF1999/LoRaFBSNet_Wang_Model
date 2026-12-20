@@ -43,7 +43,6 @@ def evaluate_model(
 
     with torch.inference_mode():
         for batch_idx, (clips, labels) in enumerate(test_loader):
-            functional.reset_net(model)
             clips = clips.to(device, non_blocking=True)
             labels = labels.to(device, non_blocking=True)
 
