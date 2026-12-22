@@ -13,10 +13,10 @@ from src.train_feedback.train import train_model
 
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 NUM_CLASSES = 101
-
+weights_dir = Path("/kaggle/working/LoRaFBsnet_Wang/weights")
 MODELS_TO_COMPARE = {
     "full_feedback": {
-        "path": PROJECT_ROOT / "weights/full.pth",
+        "path": weights_dir / "full.pth",
         "feedback_connection": [(4, 3), (4, 2), (4, 1), (3, 2), (3, 1), (2, 1)],
         "is_baseline": False,
     },
@@ -26,12 +26,12 @@ MODELS_TO_COMPARE = {
         "is_baseline": True,
     },
     "one_level_feedback": {
-        "path": PROJECT_ROOT / "weights/one_level.pth",
+        "path": weights_dir / "one_level.pth",
         "feedback_connection": [(4, 3), (3, 2), (2, 1)],
         "is_baseline": False,
     },
     "four_to_one_feedback": {
-        "path": PROJECT_ROOT / "weights/4_1_feedback.pth",
+        "path": weights_dir / "4_1_feedback.pth",
         "feedback_connection": [(4, 1)],
         "is_baseline": False,
     },
