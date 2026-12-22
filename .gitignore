@@ -20,3 +20,13 @@ venv/
 # IDE
 .vscode/
 .idea/
+
+# Model weights and checkpoints
+*.pth
+*.pt
+*.ckpt
+*.onnx
+
+# Training outputs
+checkpoints/
+weights/

@@ -7,6 +7,66 @@ from spikingjelly.activation_based import neuron
 from src.model.lorafb_snet import lorafb_snet18, ConvRecurrentContainer
 from src.utils.functional import set_backend, set_step_mode
 
+def _extract_state_dict(checkpoint, model):
+    if isinstance(checkpoint, nn.Module):
+        return checkpoint.state_dict()
+    if isinstance(checkpoint, dict):
+        for key in ("state_dict", "model_state_dict", "model"):
+            if key in checkpoint and isinstance(checkpoint[key], dict):
+                return checkpoint[key]
+    return checkpoint
+
+
+def _normalize_keys(state_dict: dict) -> dict:
+    normalized = {}
+    for k, v in state_dict.items():
+        if k.startswith("module."):
+            k = k[len("module.") :]
+        if ".sub_" in k:
+            parts = k.split(".")
+            for idx, part in enumerate(parts):
+                if part.startswith("sub_") and part[4:].isdigit():
+                    sub_idx = part[4:]
+                    parts[idx] = "sub_module"
+                    parts.insert(idx + 1, sub_idx)
+                    break
+            k = ".".join(parts)
+        normalized[k] = v
+    return normalized
+
+
+def load_feedback_checkpoint(
+    checkpoint_path,
+    feedback_connection,
+    num_classes,
+    device,
+    strict=True,
+):
+    """Load a trained feedback checkpoint (.pth) for evaluation without re-initializing."""
+    checkpoint_path = Path(checkpoint_path)
+    if not checkpoint_path.exists():
+        raise FileNotFoundError(f"Checkpoint not found: {checkpoint_path}")
+
+    model = lorafb_snet18(
+        num_classes=num_classes,
+        cnf="ADD",
+        feedback_connection=feedback_connection,
+    )
+    set_backend(model, "cupy", neuron.BaseNode, (ConvRecurrentContainer,))
+    set_step_mode(model, "s", ())
+
+    raw = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
+    state_dict = _normalize_keys(_extract_state_dict(raw, model))
+
+    missing, unexpected = model.load_state_dict(state_dict, strict=strict)
+    print(f"[{checkpoint_path.name}] missing={len(missing)}, unexpected={len(unexpected)}")
+    if missing:
+        print("  missing sample:", missing[:5])
+    if unexpected:
+        print("  unexpected sample:", unexpected[:5])
+
+    return model.to(device)
+
 def create_model(weights_path, num_classes, device):
     """
     Create a LoRA-FB-SNet model with feedback connections and load pretrained weights.
