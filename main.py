@@ -16,7 +16,7 @@ NUM_CLASSES = 101
 
 MODELS_TO_COMPARE = {
     "full_feedback": {
-        "path": Path(PROJECT_ROOT / "weights/full.pth"),
+        "path": PROJECT_ROOT / "weights/full.pth",
         "feedback_connection": [(4, 3), (4, 2), (4, 1), (3, 2), (3, 1), (2, 1)],
         "is_baseline": False,
     },
@@ -26,12 +26,12 @@ MODELS_TO_COMPARE = {
         "is_baseline": True,
     },
     "one_level_feedback": {
-        "path": Path(PROJECT_ROOT / "weights/one_level.pth"),
+        "path": PROJECT_ROOT / "weights/one_level.pth",
         "feedback_connection": [(4, 3), (3, 2), (2, 1)],
         "is_baseline": False,
     },
     "four_to_one_feedback": {
-        "path": Path(PROJECT_ROOT / "weights/4_1_feedback.pth"),
+        "path": PROJECT_ROOT / "weights/4_1_feedback.pth",
         "feedback_connection": [(4, 1)],
         "is_baseline": False,
     },
