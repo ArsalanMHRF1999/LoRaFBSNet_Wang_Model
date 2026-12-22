@@ -15,15 +15,15 @@ DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 NUM_CLASSES = 101
 
 MODELS_TO_COMPARE = {
-    "baseline": {
-        "path": WEIGHTS_ROOT,
-        "feedback_connection": None,
-        "is_baseline": True,
-    },
     "full_feedback": {
         "path": Path("weights/full.pth"),
         "feedback_connection": [(4, 3), (4, 2), (4, 1), (3, 2), (3, 1), (2, 1)],
         "is_baseline": False,
+    },
+    "baseline": {
+        "path": WEIGHTS_ROOT,
+        "feedback_connection": None,
+        "is_baseline": True,
     },
     "one_level_feedback": {
         "path": Path("weights/one_level.pth"),
