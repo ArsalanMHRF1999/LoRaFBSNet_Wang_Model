@@ -4,6 +4,111 @@ import numpy as np
 import matplotlib.pyplot as plt
 from spikingjelly.activation_based import functional
 from pathlib import Path
+from torch.utils.data import Dataset
+from torchvision import transforms
+from decord import VideoReader, cpu
+
+class UCF101MultiClipDecordDataset(Dataset):
+    """
+    Dataset class that extracts N uniformly spaced clips per video for testing.
+    """
+    def __init__(
+        self,
+        split_file: str | Path,
+        class_ind_file: str | Path,
+        video_root: str | Path,
+        num_clips: int = 5,
+        frames_per_clip: int = 16,
+        step_between_clips: int = 16,
+    ):
+        self.num_clips = num_clips
+        self.frames_per_clip = frames_per_clip
+        self.step_between_clips = step_between_clips
+        
+        # 1. Load class mapping from classInd.txt (0-based)
+        self.class_to_idx = {}
+        with open(class_ind_file, "r", encoding="utf-8") as f:
+            for line in f:
+                parts = line.strip().split()
+                if len(parts) == 2:
+                    self.class_to_idx[parts[1]] = int(parts[0]) - 1
+
+        # 2. Parse split file (e.g. testlist01.txt)
+        self.samples = []
+        video_root = Path(video_root)
+        with open(split_file, "r", encoding="utf-8") as f:
+            for line in f:
+                rel_path = line.strip().split()[0]
+                class_name = rel_path.split("/")[0]
+                label = self.class_to_idx[class_name]
+                
+                # Locate full path on disk
+                full_path = video_root / rel_path
+                if not full_path.exists():
+                    # Fallback search across subdirectories
+                    found = list(video_root.rglob(Path(rel_path).name))
+                    if found:
+                        full_path = found[0]
+                    else:
+                        continue
+                self.samples.append((full_path, label))
+
+        # 3. Spatial Transforms (Validation/Test Center Crop)
+        self.resize_prim = transforms.Resize((256, 340), antialias=True)
+        self.crop_size = (256, 256)
+        self.resize_final = transforms.Resize((224, 224), antialias=True)
+        self.normalize = transforms.Normalize(
+            mean=[0.485, 0.456, 0.406],
+            std=[0.229, 0.224, 0.225]
+        )
+
+    def __len__(self):
+        return len(self.samples)
+
+    def _process_clip_frames(self, frames):
+        # frames shape: (T, H, W, C) -> permute to (T, C, H, W)
+        clip = frames.permute(0, 3, 1, 2).to(torch.float32) / 255.0
+        clip = self.resize_prim(clip)
+        
+        _, _, h, w = clip.shape
+        th, tw = self.crop_size
+        i = max(0, (h - th) // 2)
+        j = max(0, (w - tw) // 2)
+        
+        clip = transforms.functional.crop(clip, i, j, th, tw)
+        clip = self.resize_final(clip)
+        clip = self.normalize(clip)
+        return clip  # Shape: (T, C, H, W)
+
+    def __getitem__(self, idx: int):
+        avi_path, label = self.samples[idx]
+        vr = VideoReader(str(avi_path), ctx=cpu(0))
+        num_frames = len(vr)
+
+        span = (self.frames_per_clip - 1) * self.step_between_clips + 1
+        
+        if num_frames >= span:
+            max_start = num_frames - span
+            # Generate N uniformly spaced start frame indices across the video
+            start_indices = np.linspace(0, max_start, self.num_clips, dtype=int)
+        else:
+            # Short video: repeat identical indices for all N clips
+            start_indices = [0] * self.num_clips
+
+        multi_clips = []
+        for start in start_indices:
+            if num_frames >= span:
+                indices = [start + i * self.step_between_clips for i in range(self.frames_per_clip)]
+            else:
+                indices = torch.linspace(0, max(0, num_frames - 1), steps=self.frames_per_clip).long().tolist()
+            
+            frames = torch.from_numpy(vr.get_batch(indices).asnumpy())
+            clip_tensor = self._process_clip_frames(frames)
+            multi_clips.append(clip_tensor)
+
+        # Stack N clips -> Shape: (num_clips, T, C, H, W)
+        multi_clips_tensor = torch.stack(multi_clips, dim=0)
+        return multi_clips_tensor, label
 
 def evaluate_model(
     model,
@@ -48,6 +153,8 @@ def evaluate_model(
 
             # B,T,C,H,W -> T,B,C,H,W
             clips = clips.permute(1, 0, 2, 3, 4).contiguous()
+
+            functional.reset_net(model)
 
             # Forward
             outputs = model(clips)

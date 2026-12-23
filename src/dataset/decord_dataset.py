@@ -9,7 +9,6 @@ from decord import VideoReader, cpu
 from src.utils.dataset_configs import baseline_configs
 
 DATA_ROOT = Path("/kaggle/input/datasets/matthewjansen/ucf101-action-recognition")
-ANNOTATION_ROOT = Path("/kaggle/working/annotations")
 
 _GROUP_RE = re.compile(r"_g(\d+)_")
 
