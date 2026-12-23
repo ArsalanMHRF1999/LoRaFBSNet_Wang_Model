@@ -482,3 +482,94 @@ def evaluate_model(
             "test_loss": test_loss
         }
     return accuracy, test_loss
+
+
+def evaluate_model_multiclip(
+    model,
+    test_loader,
+    criterion,
+    device,
+    num_classes=101,
+    plot_dir="evaluation_results",
+):
+    model.eval()
+    print("\nStarting Multi-Clip Evaluation...\n", flush=True)
+
+    total_loss = 0.0
+    correct = 0
+    top5_correct = 0
+    total = 0
+
+    all_predictions = []
+    all_labels = []
+    batch_losses = []
+
+    with torch.inference_mode():
+        for batch_idx, (multi_clips, labels) in enumerate(test_loader):
+            # multi_clips shape: (B, num_clips, T, C, H, W)
+            labels = labels.to(device, non_blocking=True)
+            batch_size, num_clips, T, C, H, W = multi_clips.shape
+
+            video_clip_probs = []
+
+            for c in range(num_clips):
+                # Extract single clip across the batch: (B, T, C, H, W)
+                clip = multi_clips[:, c, :, :, :, :].to(device, non_blocking=True)
+                
+                # Permute for SNN input format: (B, T, C, H, W) -> (T, B, C, H, W)
+                clip = clip.permute(1, 0, 2, 3, 4).contiguous()
+
+                # 1. CRITICAL: Reset SNN neuron state before running each clip
+                functional.reset_net(model)
+
+                # Forward pass through LoRaFB-SNet
+                outputs = model(clip)          # Shape: (T, B, num_classes)
+                outputs = outputs.mean(0)      # Temporal average -> (B, num_classes)
+
+                # Calculate class probability distribution for this clip
+                probs = torch.softmax(outputs, dim=1)  # (B, num_classes)
+                video_clip_probs.append(probs)
+
+            # 2. Average probability logits across all N clips per video
+            avg_probs = torch.stack(video_clip_probs, dim=0).mean(dim=0) # (B, num_classes)
+
+            # Compute Cross-Entropy Loss on averaged predictions
+            loss = criterion(torch.log(avg_probs + 1e-8), labels)
+
+            # Predictions
+            confidence, predicted = avg_probs.max(dim=1)
+            batch_correct = predicted.eq(labels)
+
+            correct += batch_correct.sum().item()
+            total += batch_size
+
+            # Top-5 Accuracy
+            top5_preds = avg_probs.topk(min(5, num_classes), dim=1).indices
+            top5_correct += top5_preds.eq(labels.unsqueeze(1)).any(dim=1).sum().item()
+
+            total_loss += loss.item() * batch_size
+            batch_losses.append(loss.item())
+
+            all_predictions.extend(predicted.cpu().numpy())
+            all_labels.extend(labels.cpu().numpy())
+
+            if (batch_idx + 1) % 10 == 0 or (batch_idx + 1) == len(test_loader):
+                current_acc = 100.0 * correct / total
+                print(
+                    f"Batch [{batch_idx+1}/{len(test_loader)}] | "
+                    f"Avg Clip Loss: {loss.item():.4f} | "
+                    f"Running Top-1 Acc: {current_acc:.2f}%",
+                    flush=True
+                )
+
+    test_loss = total_loss / total
+    top1_acc = 100.0 * correct / total
+    top5_acc = 100.0 * top5_correct / total
+
+    print("\n========== MULTI-CLIP TEST RESULTS ==========")
+    print(f"Test Loss:     {test_loss:.4f}")
+    print(f"Top-1 Acc:     {top1_acc:.2f}%")
+    print(f"Top-5 Acc:     {top5_acc:.2f}%")
+    print("=============================================\n", flush=True)
+
+    return top1_acc, top5_acc, test_loss
