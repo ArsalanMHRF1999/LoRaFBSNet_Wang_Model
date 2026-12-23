@@ -11,6 +11,14 @@ from src.utils.paths import COMPARISON_RESULT_ROOT, WEIGHTS_ROOT, PROJECT_ROOT
 from src.train_feedback.load_weights import load_feedback_checkpoint, create_model
 from src.train_feedback.train import train_model
 from torch.utils.data import DataLoader
+from src.utils.paths import (
+    CLASS_IND,
+    DATA_ROOT,
+    SPLIT_ROOT,
+    TEST_SPLIT_FILE,
+    TRAIN_SPLIT_FILE,
+    VIDEO_SUBDIRS,
+)
 
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 NUM_CLASSES = 101
@@ -108,9 +116,9 @@ def main():
     )
 
     test_dataset = UCF101MultiClipDecordDataset(
-        split_file="ucfTrainTestlist/testlist01.txt",
-        class_ind_file="ucfTrainTestlist/classInd.txt",
-        video_root="UCF-101",
+        split_file=TEST_SPLIT_FILE,
+        class_ind_file=CLASS_IND,
+        video_root=DATA_ROOT,
         num_clips=5,           # Extract 5 uniformly spaced clips per video
         frames_per_clip=16,
         step_between_clips=16

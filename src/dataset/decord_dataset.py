@@ -7,8 +7,7 @@ from torch.utils.data import Dataset
 import torchvision.transforms as transforms
 from decord import VideoReader, cpu
 from src.utils.dataset_configs import baseline_configs
-
-DATA_ROOT = Path("/kaggle/input/datasets/matthewjansen/ucf101-action-recognition")
+from src.utils.paths import DATA_ROOT
 
 _GROUP_RE = re.compile(r"_g(\d+)_")
 
