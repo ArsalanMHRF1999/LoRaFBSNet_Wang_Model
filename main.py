@@ -13,7 +13,7 @@ from src.train_feedback.train import train_model
 
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 NUM_CLASSES = 101
-weights_dir = Path("/kaggle/working/LoRaFBsnet_Wang/weights")
+weights_dir = Path("/kaggle/input/datasets/hamidmehranfar01/lorafb-feedback-weights/feedback_weights/weights")
 MODELS_TO_COMPARE = {
     "full_feedback": {
         "path": weights_dir / "full.pth",

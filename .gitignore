@@ -6,11 +6,6 @@ outputs/
 runs/
 logs/
 
-# Model checkpoints
-*.pth
-*.pt
-*.ckpt
-
 # Python
 __pycache__/
 *.py[cod]
@@ -30,3 +25,7 @@ venv/
 # Training outputs
 checkpoints/
 weights/
+
+# Specific files
+export_for_notebooklm.py
+notebooklm_project.md
