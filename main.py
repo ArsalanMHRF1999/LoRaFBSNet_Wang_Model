@@ -99,7 +99,7 @@ def main():
 
 
 if __name__ == "__main__":
-    dataset_report()
+    main()
 
 # model = create_model_with_feedback(WEIGHTS_ROOT, feedback_connection=[(4, 1)], num_classes=NUM_CLASSES, device=DEVICE)
 # dataset_report()
