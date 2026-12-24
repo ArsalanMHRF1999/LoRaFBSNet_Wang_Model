@@ -1,51 +1,50 @@
 from src.dataset.dataloaders import create_dataloaders
 from src.utils.paths import DATA_ROOT
 from src.utils.visualize_dataset import show_ucf_clip_sample_with_class
-import torch
+from collections import Counter
+from pathlib import Path
+import csv
 
 def dataset_report():
-    # train_dataset, train_video_loader = create_dataloaders("train")
-    # val_dataset, val_video_loader = create_dataloaders("val")
+    train_dataset, train_video_loader = create_dataloaders("train")
+    val_dataset, val_video_loader = create_dataloaders("val")
     test_dataset, test_video_loader = create_dataloaders("test")
-    print("Number of videos:")
-    # print("Train:", len(train_dataset.samples))
-    # print("Validation:", len(val_dataset.samples))
-    print("Test:", len(test_dataset))
+    idx_to_class = train_dataset.idx_to_class
+    all_class_indices = sorted(idx_to_class.keys())
 
-    print("\nNumber of generated clips:")
-    # print("Train:", len(train_dataset))
-    # print("Validation:", len(val_dataset))
-    print("Test:", len(test_dataset))
+    train_counts = Counter(label for _, label in train_dataset.samples)
+    val_counts = Counter(label for _, label in val_dataset.samples)
+    test_counts = Counter(label for _, label in test_dataset.samples)
 
-    clips, labels = next(iter(test_video_loader))
+    print(f"{'Idx':>3}  {'Class':<30} {'Train':>6} {'Val':>6} {'Test':>6} {'Total':>6}")
+    print("-" * 65)
 
-    print("\nBatch verification:")
-    print("Clips shape:", clips.shape)
-    print("Labels shape:", labels.shape)
-    print("Data type:", clips.dtype)
-    print("Min:", clips.min().item())
-    print("Max:", clips.max().item())
+    for idx in all_class_indices:
+        cls_name = idx_to_class[idx]
+        tr = train_counts[idx]
+        va = val_counts[idx]
+        te = test_counts[idx]
+        print(f"{idx:>3}  {cls_name:<30} {tr:>6} {va:>6} {te:>6} {tr + va + te:>6}")
 
-    assert clips.shape[1:] == (16, 3, 224, 224)
-    assert clips.dtype == torch.float32
+    print("-" * 65)
+    tot_tr = sum(train_counts.values())
+    tot_va = sum(val_counts.values())
+    tot_te = sum(test_counts.values())
+    print(f"{'TOTAL':<35} {tot_tr:>6} {tot_va:>6} {tot_te:>6} {tot_tr + tot_va + tot_te:>6}")
 
-    classes = sorted([
-        p.name
-        for p in (DATA_ROOT / "train").iterdir()
-        if p.is_dir()
-    ])
-
-    idx_to_class = {
-        idx: class_name
-        for idx, class_name in enumerate(classes)
-    }
-
-    print("Number of classes:", len(idx_to_class))
-    print("First 10 classes:")
-
-    for idx in range(10):
-        print(idx, ":", idx_to_class[idx])
-
+    out_csv = Path("/kaggle/working/ucf101_class_counts.csv")
+    with out_csv.open("w", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f)
+        writer.writerow(["class_idx", "class_name", "train", "val", "test", "total"])
+        for idx in all_class_indices:
+            tr, va, te = train_counts[idx], val_counts[idx], test_counts[idx]
+            writer.writerow([idx, idx_to_class[idx], tr, va, te, tr + va + te])
+    print(f"\nSaved CSV -> {out_csv}")
+    missing_in_val = [idx_to_class[i] for i in all_class_indices if val_counts[i] == 0]
+    missing_in_test = [idx_to_class[i] for i in all_class_indices if test_counts[i] == 0]
+    print("Classes with 0 val videos :", len(missing_in_val), missing_in_val[:10])
+    print("Classes with 0 test videos:", len(missing_in_test), missing_in_test[:10])
+    
     # Test visualization on any sample index
     show_ucf_clip_sample_with_class(
         test_video_loader.dataset,
