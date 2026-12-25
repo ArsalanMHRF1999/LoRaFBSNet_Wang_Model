@@ -6,6 +6,7 @@ import numpy as np
 import torch
 from pathlib import Path
 from src.dataset.dataloaders import create_dataloaders
+from src.dataset.ucf101_withID import create_test_loaders
 from src.utils.paths import COMPARISON_RESULT_ROOT, WEIGHTS_ROOT
 from src.train_feedback.load_weights import load_feedback_checkpoint, create_model
 from src.train_feedback.train import train_model
@@ -37,7 +38,7 @@ MODELS_TO_COMPARE = {
 }
 
 def main():
-    test_dataset, test_loader = create_dataloaders("test")
+    test_dataset, test_loader = create_test_loaders()
     class_names = getattr(test_dataset, "classes", None)
     criterion = nn.CrossEntropyLoss()
     base_dir = Path(COMPARISON_RESULT_ROOT)
@@ -68,6 +69,18 @@ def main():
             plot_dir=plot_dir,
             return_details=True,
         )
+        skipped_path = plot_dir / "skipped_clips.json"
+        skipped_path.write_text(
+            json.dumps(
+                [
+                    {"idx": i, "error_type": et, "message": msg}
+                    for i, et, msg in test_dataset.skipped_indices
+                ],
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+        metrics["skipped_clips_count"] = len(test_dataset.skipped_indices)
         results[name] = metrics
         npz_paths[name] = plot_dir / "evaluation_metrics.npz"
 

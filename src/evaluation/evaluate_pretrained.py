@@ -43,7 +43,14 @@ def evaluate_model(
     print("\nStarting evaluation...\n", flush=True)
 
     with torch.inference_mode():
-        for batch_idx, (clips, labels) in enumerate(test_loader):
+        for batch_idx, batch in enumerate(test_loader):
+            if batch is None:
+                print(
+                    f"Batch [{batch_idx+1}/{len(test_loader)}] is empty. Skipping.",
+                    flush=True
+                )
+                continue
+            clips, labels = batch[0], batch[1]
             clips = clips.to(device, non_blocking=True)
             labels = labels.to(device, non_blocking=True)
 

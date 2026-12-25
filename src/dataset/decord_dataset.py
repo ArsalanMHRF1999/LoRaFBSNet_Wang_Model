@@ -463,16 +463,16 @@ class UCF101DecordDataset(Dataset):
         vr = VideoReader(str(avi_path), ctx=cpu(0))
         num_frames = len(vr)
 
-        # FIX: same protocol as the pretraining (torchvision UCF101):
-        # a clip = `frames_per_clip` CONSECUTIVE frames, and `step_between_clips`
-        # is only the distance between clip START positions (not between frames).
         F, STEP = self.frames_per_clip, self.step_between_clips
         n_clips = (num_frames - F) // STEP + 1
+
         if n_clips > 0:
+            # Consecutive frames matching torchvision UCF101 protocol
             k = random.randrange(n_clips) if self.train else n_clips // 2
             start = k * STEP
             indices = list(range(start, start + F))
-        else:  # video shorter than one clip
+        else:
+            # Fallback only when video has fewer than F frames
             indices = (
                 torch.linspace(0, max(0, num_frames - 1), steps=F)
                 .long()
