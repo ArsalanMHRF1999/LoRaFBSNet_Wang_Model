@@ -3,6 +3,7 @@ import torch.nn as nn
 from torch.utils.data import DataLoader
 import torchvision
 import torchvision.transforms as transforms
+from pathlib import Path
 from src.utils.paths import (
     DATA_ROOT,
     TEST_SPLIT_FILE,
@@ -50,6 +51,9 @@ def create_test_loaders(
     batch_size=BATCH_SIZE,
     num_workers=NUM_WORKERS
 ):
+    annotation_path = Path(annotation_path)
+    if annotation_path.is_file():
+        annotation_path = annotation_path.parent
     test_transform = transforms.Compose([
         transforms.Lambda(lambda v: v.permute(0, 3, 1, 2)),
         transforms.ConvertImageDtype(torch.float32),
