@@ -15,26 +15,26 @@ DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 NUM_CLASSES = 101
 weights_dir = Path("/kaggle/input/datasets/hamidmehranfar01/lorafb-feedback-weights/feedback_weights/weights")
 MODELS_TO_COMPARE = {
-    "full_feedback": {
-        "path": weights_dir / "full.pth",
-        "feedback_connection": [(4, 3), (4, 2), (4, 1), (3, 2), (3, 1), (2, 1)],
-        "is_baseline": False,
-    },
+    # "full_feedback": {
+    #     "path": weights_dir / "full.pth",
+    #     "feedback_connection": [(4, 3), (4, 2), (4, 1), (3, 2), (3, 1), (2, 1)],
+    #     "is_baseline": False,
+    # },
     "baseline": {
         "path": WEIGHTS_ROOT,
         "feedback_connection": None,
         "is_baseline": True,
     },
-    "one_level_feedback": {
-        "path": weights_dir / "one_level.pth",
-        "feedback_connection": [(4, 3), (3, 2), (2, 1)],
-        "is_baseline": False,
-    },
-    "four_to_one_feedback": {
-        "path": weights_dir / "4_1_feedback.pth",
-        "feedback_connection": [(4, 1)],
-        "is_baseline": False,
-    },
+    # "one_level_feedback": {
+    #     "path": weights_dir / "one_level.pth",
+    #     "feedback_connection": [(4, 3), (3, 2), (2, 1)],
+    #     "is_baseline": False,
+    # },
+    # "four_to_one_feedback": {
+    #     "path": weights_dir / "4_1_feedback.pth",
+    #     "feedback_connection": [(4, 1)],
+    #     "is_baseline": False,
+    # },
 }
 
 def main():

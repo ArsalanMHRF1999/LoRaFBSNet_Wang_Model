@@ -16,6 +16,7 @@ from src.utils.dataset_configs import (
 from src.utils.paths import (
     DATA_ROOT,
     TEST_SPLIT_FILE,
+    TRAIN_SPLIT_FILE,
 )
 
 _GROUP_RE = re.compile(r"_g(\d+)_")
@@ -140,7 +141,7 @@ def safe_collate(batch):
 
 def create_test_loaders(
     data_root=DATA_ROOT,
-    annotation_path=TEST_SPLIT_FILE,
+    annotation_path=TRAIN_SPLIT_FILE,
     frames_per_clip=FRAMES_PER_CLIP,
     step_between_clips=STEP_BETWEEN_CLIPS,
     batch_size=BATCH_SIZE,
@@ -154,7 +155,7 @@ def create_test_loaders(
         annotation_dir = annotation_path.parent
     else:
         annotation_dir = annotation_path
-        split_file = annotation_dir / "testlist01.txt"
+        split_file = annotation_dir / "trainlist01.txt"
 
     class_ind_file = annotation_dir / "classInd.txt"
 
