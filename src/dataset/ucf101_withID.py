@@ -70,6 +70,7 @@ def materialize_combined_ucf101_root(
     class_ind_file: str | Path,
     combined_root: str | Path = "/kaggle/working/ucf101_combined_cache",
     subdirs: tuple[str, ...] = ("train", "val", "test"),
+    clean_existing: bool = True,
 ) -> Path:
     """
     Links train/val/test videos into <combined_root>/<ClassName>/<clip>.avi
@@ -77,6 +78,9 @@ def materialize_combined_ucf101_root(
     """
     data_root = Path(data_root)
     combined_root = Path(combined_root)
+    if clean_existing and combined_root.exists():
+        import shutil
+        shutil.rmtree(combined_root)
     combined_root.mkdir(parents=True, exist_ok=True)
 
     class_to_idx = load_class_index(class_ind_file)
@@ -148,6 +152,7 @@ def create_test_loaders(
     num_workers=NUM_WORKERS,
     subdirs=("train", "val", "test"),
     combined_root="/kaggle/working/ucf101_combined_cache",
+    train: bool = False,
 ):
     annotation_path = Path(annotation_path)
     if annotation_path.is_file():
@@ -155,9 +160,13 @@ def create_test_loaders(
         annotation_dir = annotation_path.parent
     else:
         annotation_dir = annotation_path
-        split_file = annotation_dir / "trainlist01.txt"
+        split_name = "trainlist01.txt" if train else "testlist01.txt"
+        split_file = annotation_dir / split_name
 
     class_ind_file = annotation_dir / "classInd.txt"
+    if combined_root is None:
+            suffix = "train" if train else "test"
+            combined_root = f"/kaggle/working/ucf101_combined_cache_{suffix}"
 
     effective_root = materialize_combined_ucf101_root(
         data_root=data_root,
@@ -182,7 +191,7 @@ def create_test_loaders(
         frames_per_clip=frames_per_clip,
         step_between_clips=step_between_clips,
         fold=1,
-        train=False,
+        train=train,
         transform=test_transform,
     )
 

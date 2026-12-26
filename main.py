@@ -38,8 +38,8 @@ MODELS_TO_COMPARE = {
 }
 
 def main():
-    test_dataset, test_loader = create_test_loaders()
-    class_names = getattr(test_dataset, "classes", None)
+    train_dataset, train_loader = create_test_loaders(train=True)
+    class_names = getattr(train_dataset, "classes", None)
     criterion = nn.CrossEntropyLoss()
     base_dir = Path(COMPARISON_RESULT_ROOT)
 
@@ -61,7 +61,7 @@ def main():
         plot_dir = base_dir / name
         metrics = evaluate_model(
             model=model,
-            test_loader=test_loader,
+            test_loader=train_loader,
             criterion=criterion,
             device=DEVICE,
             num_classes=NUM_CLASSES,
@@ -74,13 +74,13 @@ def main():
             json.dumps(
                 [
                     {"idx": i, "error_type": et, "message": msg}
-                    for i, et, msg in test_dataset.skipped_indices
+                    for i, et, msg in train_dataset.skipped_indices
                 ],
                 indent=2,
             ),
             encoding="utf-8",
         )
-        metrics["skipped_clips_count"] = len(test_dataset.skipped_indices)
+        metrics["skipped_clips_count"] = len(train_dataset.skipped_indices)
         results[name] = metrics
         npz_paths[name] = plot_dir / "evaluation_metrics.npz"
 
