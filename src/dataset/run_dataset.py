@@ -87,9 +87,8 @@ def dataset_report():
     eval_by_group(
         model = create_model(WEIGHTS_ROOT, num_classes=NUM_CLASSES, device=DEVICE),
         test_loader=test_video_loader,
-        idx_to_class=idx_to_class,
         device=DEVICE,
-        target_class="Basketball"
+        num_classes=NUM_CLASSES,
     )
 
     
