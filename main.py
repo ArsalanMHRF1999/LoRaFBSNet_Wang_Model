@@ -7,9 +7,12 @@ import torch
 from pathlib import Path
 from src.dataset.dataloaders import create_dataloaders
 from src.dataset.ucf101_withID import create_test_loaders
-from src.utils.paths import COMPARISON_RESULT_ROOT, WEIGHTS_ROOT
+from src.utils.paths import COMPARISON_RESULT_ROOT, WEIGHTS_ROOT, DATA_ROOT, SPLIT_ROOT
 from src.train_feedback.load_weights import load_feedback_checkpoint, create_model
 from src.train_feedback.train import train_model
+from IPython.display import display
+from src.dataset.groups_check import make_group_contact_sheet
+from PIL import Image
 
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 NUM_CLASSES = 101
@@ -112,7 +115,15 @@ def main():
 
 
 if __name__ == "__main__":
-    dataset_report()
+    out_img = Path("/kaggle/working/group_sheet_Basketball.png")
+    make_group_contact_sheet(
+        ucf_root=DATA_ROOT,
+        class_name="Basketball",
+        train_list_file=SPLIT_ROOT / "trainlist01.txt",
+        test_list_file=SPLIT_ROOT / "testlist01.txt",
+        out_path=out_img,
+    )
+    display(Image.open(out_img))
 
 # model = create_model_with_feedback(WEIGHTS_ROOT, feedback_connection=[(4, 1)], num_classes=NUM_CLASSES, device=DEVICE)
 # dataset_report()
