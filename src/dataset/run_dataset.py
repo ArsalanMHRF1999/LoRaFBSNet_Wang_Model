@@ -1,7 +1,7 @@
 from src.dataset.dataloaders import create_dataloaders
 from src.utils.paths import DATA_ROOT, TEST_SPLIT_FILE, TRAIN_SPLIT_FILE
 from src.utils.visualize_dataset import show_ucf_clip_sample_with_class
-from src.dataset.groups_check import make_group_contact_sheet, audit_labels, audit_eval_parity
+from src.dataset.groups_check import make_group_contact_sheet, audit_labels, audit_eval_parity, eval_by_group
 from src.train_feedback.load_weights import create_model
 from src.utils.model_configs import DEVICE, NUM_CLASSES
 from src.utils.paths import WEIGHTS_ROOT
@@ -82,6 +82,14 @@ def dataset_report():
         train_loader=train_video_loader,
         test_loader=test_video_loader,
         device=DEVICE
+    )
+
+    eval_by_group(
+        model = create_model(WEIGHTS_ROOT, num_classes=NUM_CLASSES, device=DEVICE),
+        test_loader=test_video_loader,
+        idx_to_class=idx_to_class,
+        device=DEVICE,
+        target_class="Basketball"
     )
 
     

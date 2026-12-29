@@ -186,3 +186,73 @@ def audit_eval_parity(model, train_loader, test_loader, device):
 
     print("max |out1 - out2| (with reset):", (out1 - out2).abs().max().item())
     print("max |out1 - out3| (without reset):", (out1 - out3).abs().max().item())
+
+
+
+def eval_by_group(model, test_loader, idx_to_class, device, target_class="Basketball"):
+    model.eval()
+    clip_stats = defaultdict(lambda: [0, 0])          # group -> [correct, total]
+    video_logits = defaultdict(list)                  # (class_name, group, video_key) -> list[logits]
+    video_labels = {}
+
+    class_to_idx = {v: k for k, v in idx_to_class.items()}
+    target_idx = class_to_idx.get(target_class)
+
+    with torch.no_grad():
+        for batch in test_loader:
+            if isinstance(batch, (tuple, list)):
+                x, y = batch[0], batch[1]
+                paths = batch[2] if len(batch) > 2 else None
+            else:
+                x, y = batch["video"], batch["label"]
+                paths = batch.get("path") or batch.get("video_path")
+
+            x = x.to(device)
+            if hasattr(model, "reset"):
+                model.reset()
+            out = model(x)
+            logits = (out[0] if isinstance(out, (tuple, list)) else out).detach().cpu()
+            preds = logits.argmax(dim=-1)
+
+            for i in range(len(y)):
+                lbl = int(y[i].item())
+                pred = int(preds[i].item())
+                cls_name = idx_to_class[lbl]
+
+                p_str = str(paths[i]) if paths is not None else ""
+                m = re.search(r"_g(\d+)_c(\d+)", p_str)
+                grp = f"g{m.group(1)}" if m else "unknown"
+                vid_key = f"{cls_name}/{grp}_c{m.group(2)}" if m else f"{cls_name}_{i}"
+
+                clip_stats[grp][1] += 1
+                if pred == lbl:
+                    clip_stats[grp][0] += 1
+
+                video_logits[(cls_name, grp, vid_key)].append(logits[i])
+                video_labels[(cls_name, grp, vid_key)] = lbl
+
+    print("=== Overall Clip Accuracy (test) ===")
+    tot_c = sum(v[0] for v in clip_stats.values())
+    tot_n = sum(v[1] for v in clip_stats.values())
+    print(f"Clip Acc: {tot_c}/{tot_n} = {100 * tot_c / max(1, tot_n):.2f}%")
+
+    vid_c, vid_n = 0, 0
+    target_grp_vid = defaultdict(lambda: [0, 0])
+    for (cls_name, grp, vid_key), l_list in video_logits.items():
+        mean_logit = torch.stack(l_list).mean(dim=0)
+        pred_v = int(mean_logit.argmax().item())
+        lbl_v = video_labels[(cls_name, grp, vid_key)]
+        vid_n += 1
+        ok = int(pred_v == lbl_v)
+        vid_c += ok
+        if cls_name == target_class:
+            target_grp_vid[grp][0] += ok
+            target_grp_vid[grp][1] += 1
+
+    print(f"Video-level Acc (mean logits): {vid_c}/{vid_n} = {100 * vid_c / max(1, vid_n):.2f}%")
+
+    if target_idx is not None:
+        print(f"\n=== {target_class} Video-level Acc by Group ===")
+        for grp in sorted(target_grp_vid):
+            c, n = target_grp_vid[grp]
+            print(f"  {grp}: {c}/{n} ({100 * c / max(1, n):.1f}%)")
