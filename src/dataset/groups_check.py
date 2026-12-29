@@ -214,7 +214,7 @@ def _extract_batch_meta(batch, loader, batch_start_idx: int, batch_size: int):
         metas = batch.get("path") or batch.get("video_path") or batch.get("video_id")
         if metas is not None:
             return metas
-    elif len(batch) > 2 and batch[2] is not None:
+    elif isinstance(batch, (tuple, list)) and len(batch) > 2 and batch[2] is not None:
         return batch[2]
 
     # Fallback: اگر DataLoader متادیتا نمی‌دهد، از dataset.samples بخوان
@@ -233,12 +233,15 @@ def _extract_batch_meta(batch, loader, batch_start_idx: int, batch_size: int):
             return out
     return None
 
+
 def _resolve_target_class(target_class, class_names):
     if target_class in class_names:
         idx = class_names.index(target_class)
         return idx, class_names[idx]
 
-    if isinstance(target_class, int) or (isinstance(target_class, str) and target_class.isdigit()):
+    if isinstance(target_class, int) or (
+        isinstance(target_class, str) and target_class.isdigit()
+    ):
         idx = int(target_class)
         if 0 <= idx < len(class_names):
             return idx, class_names[idx]
@@ -249,11 +252,14 @@ def _resolve_target_class(target_class, class_names):
         if norm(name) == target_norm:
             return i, name
 
-    partial = [(i, name) for i, name in enumerate(class_names) if target_norm in norm(name)]
+    partial = [
+        (i, name) for i, name in enumerate(class_names) if target_norm in norm(name)
+    ]
     raise ValueError(
         f"target_class '{target_class}' not found in class_names. "
         f"Partial matches: {partial[:10]} | Sample class_names: {class_names[:5]}"
     )
+
 
 def eval_by_group(
     model,
@@ -266,14 +272,13 @@ def eval_by_group(
     target_class="Basketball",
 ):
     model.eval()
-    target_idx, target_class = _resolve_target_class(target_class)
+
     if class_names is None:
         class_names = [str(i) for i in range(num_classes)]
     if len(class_names) != num_classes:
         raise ValueError("class_names must contain num_classes entries.")
-    if target_class not in class_names:
-        raise ValueError(f"target_class '{target_class}' not found in class_names.")
 
+    target_idx, target_class = _resolve_target_class(target_class, class_names)
 
     clip_stats = defaultdict(lambda: [0, 0])       # grp -> [correct_clips, total_clips]
     video_logits = defaultdict(list)               # (grp, vid_key) -> list[logits_np]
@@ -284,7 +289,7 @@ def eval_by_group(
     matched_target_clips = 0
 
     with torch.inference_mode():
-        for batch_idx, batch in enumerate(test_loader):
+        for batch in test_loader:
             if batch is None:
                 continue
 
@@ -297,13 +302,12 @@ def eval_by_group(
             metas = _extract_batch_meta(batch, test_loader, seen_samples, batch_size)
             seen_samples += batch_size
 
-            mask = (labels == target_idx)
+            mask = labels == target_idx
             if not mask.any():
                 continue
 
             target_indices = torch.nonzero(mask, as_tuple=False).squeeze(1)
             clips_t = clips[target_indices].to(device, non_blocking=True)
-            labels_t = labels[target_indices].to(device, non_blocking=True)
 
             # B,T,C,H,W -> T,B,C,H,W
             clips_t = clips_t.permute(1, 0, 2, 3, 4).contiguous()
@@ -346,7 +350,6 @@ def eval_by_group(
     if matched_target_clips == 0:
         raise ValueError(f"No samples found for target_class='{target_class}'.")
 
-
     vid_stats = defaultdict(lambda: [0, 0])  # grp -> [correct_videos, total_videos]
     for (grp, vid_key), l_list in video_logits.items():
         mean_logit = np.mean(np.stack(l_list, axis=0), axis=0)
@@ -368,9 +371,7 @@ def eval_by_group(
         mean_conf = float(np.mean(group_confs[g])) if group_confs[g] else 0.0
 
         wrong_preds = [p for p in group_preds[g] if p != target_idx]
-        top_wrong = (
-            max(set(wrong_preds), key=wrong_preds.count) if wrong_preds else -1
-        )
+        top_wrong = max(set(wrong_preds), key=wrong_preds.count) if wrong_preds else -1
         top_wrong_name = class_names[top_wrong] if top_wrong >= 0 else "-"
 
         rows.append((g, c_clip, n_clip, clip_acc, c_vid, n_vid, vid_acc, mean_conf, top_wrong_name))
@@ -386,12 +387,12 @@ def eval_by_group(
         writer.writerow([
             "group", "correct_clips", "total_clips", "clip_acc_pct",
             "correct_videos", "total_videos", "video_acc_pct",
-            "mean_conf", "top_wrong_class"
+            "mean_conf", "top_wrong_class",
         ])
         for r in rows:
             writer.writerow([
                 r[0], r[1], r[2], f"{r[3]:.2f}",
-                r[4], r[5], f"{r[6]:.2f}", f"{r[7]:.3f}", r[8]
+                r[4], r[5], f"{r[6]:.2f}", f"{r[7]:.3f}", r[8],
             ])
 
     fig, ax = plt.subplots(figsize=(10, 4.5))
