@@ -209,312 +209,199 @@ def _parse_group_and_video(meta_item, fallback_idx: int, label: int, class_names
     return grp, vid_key
 
 
+def _extract_batch_meta(batch, loader, batch_start_idx: int, batch_size: int):
+    if isinstance(batch, dict):
+        metas = batch.get("path") or batch.get("video_path") or batch.get("video_id")
+        if metas is not None:
+            return metas
+    elif len(batch) > 2 and batch[2] is not None:
+        return batch[2]
+
+    # Fallback: اگر DataLoader متادیتا نمی‌دهد، از dataset.samples بخوان
+    ds = getattr(loader, "dataset", None)
+    samples = getattr(ds, "samples", None)
+    if samples is not None and batch_start_idx + batch_size <= len(samples):
+        out = []
+        for s in samples[batch_start_idx : batch_start_idx + batch_size]:
+            if isinstance(s, dict):
+                out.append(s.get("path") or s.get("video_path") or s.get("rel_path"))
+            elif isinstance(s, (tuple, list)) and len(s) > 0:
+                out.append(s[0])
+            else:
+                out.append(getattr(s, "path", None))
+        if any(x is not None for x in out):
+            return out
+    return None
+
+
 def eval_by_group(
     model,
     test_loader,
     device,
     num_classes,
-    criterion=nn.CrossEntropyLoss(),
     class_names=None,
-    plot_dir="evaluation_results",
+    plot_dir="evaluation_results_group",
     return_details=False,
     target_class="Basketball",
 ):
     model.eval()
-    print("Model loaded successfully!", flush=True)
 
     if class_names is None:
         class_names = [str(i) for i in range(num_classes)]
     if len(class_names) != num_classes:
         raise ValueError("class_names must contain num_classes entries.")
+    if target_class not in class_names:
+        raise ValueError(f"target_class '{target_class}' not found in class_names.")
 
-    total_loss = 0.0
-    correct = 0
-    total = 0
-    top5_correct = 0
+    target_idx = class_names.index(target_class)
 
-    all_predictions = []
-    all_labels = []
-    all_confidences = []
-    all_correctness = []
-    all_groups = []
-    batch_losses = []
+    clip_stats = defaultdict(lambda: [0, 0])       # grp -> [correct_clips, total_clips]
+    video_logits = defaultdict(list)               # (grp, vid_key) -> list[logits_np]
+    group_preds = defaultdict(list)                # grp -> list[pred_idx]
+    group_confs = defaultdict(list)                # grp -> list[conf]
 
-    group_clip_stats = defaultdict(lambda: [0, 0])          # grp -> [correct, total]
-    class_group_clip_stats = defaultdict(lambda: [0, 0])    # (cls_name, grp) -> [correct, total]
-    video_logits = defaultdict(list)                        # (cls_name, grp, vid_key) -> list[logits_np]
-    video_labels = {}
-
-    print("\nStarting evaluation...\n", flush=True)
+    seen_samples = 0
+    matched_target_clips = 0
 
     with torch.inference_mode():
         for batch_idx, batch in enumerate(test_loader):
             if batch is None:
-                print(
-                    f"Batch [{batch_idx+1}/{len(test_loader)}] is empty. Skipping.",
-                    flush=True,
-                )
                 continue
 
             if isinstance(batch, dict):
-                clips = batch["video"]
-                labels = batch["label"]
-                metas = batch.get("path") or batch.get("video_path") or batch.get("video_id")
+                clips, labels = batch["video"], batch["label"]
             else:
                 clips, labels = batch[0], batch[1]
-                metas = batch[2] if len(batch) > 2 else None
 
-            clips = clips.to(device, non_blocking=True)
-            labels = labels.to(device, non_blocking=True)
+            batch_size = labels.size(0)
+            metas = _extract_batch_meta(batch, test_loader, seen_samples, batch_size)
+            seen_samples += batch_size
+
+            mask = (labels == target_idx)
+            if not mask.any():
+                continue
+
+            target_indices = torch.nonzero(mask, as_tuple=False).squeeze(1)
+            clips_t = clips[target_indices].to(device, non_blocking=True)
+            labels_t = labels[target_indices].to(device, non_blocking=True)
 
             # B,T,C,H,W -> T,B,C,H,W
-            clips = clips.permute(1, 0, 2, 3, 4).contiguous()
+            clips_t = clips_t.permute(1, 0, 2, 3, 4).contiguous()
 
             functional.reset_net(model)
-            outputs = model(clips)
+            outputs = model(clips_t)
             if isinstance(outputs, (tuple, list)):
                 outputs = outputs[0]
-
-            # Temporal average if time dimension is present
             if outputs.ndim == 3:
                 outputs = outputs.mean(0)
 
-            loss = criterion(outputs, labels)
+            probs = torch.softmax(outputs, dim=1)
+            confs, preds = probs.max(dim=1)
 
-            probabilities = torch.softmax(outputs, dim=1)
-            confidence, predicted = probabilities.max(dim=1)
-            batch_size = labels.size(0)
-
-            batch_correct = predicted.eq(labels)
-            correct += batch_correct.sum().item()
-            total += batch_size
-
-            top5_predictions = probabilities.topk(
-                min(5, num_classes), dim=1
-            ).indices
-            top5_correct += top5_predictions.eq(
-                labels.unsqueeze(1)
-            ).any(dim=1).sum().item()
-
-            total_loss += loss.item() * batch_size
-            batch_losses.append(loss.item())
-
-            pred_np = predicted.cpu().numpy()
-            lbl_np = labels.cpu().numpy()
-            conf_np = confidence.cpu().numpy()
-            corr_np = batch_correct.cpu().numpy()
+            preds_np = preds.cpu().numpy()
+            confs_np = confs.cpu().numpy()
             logits_np = outputs.detach().cpu().numpy()
 
-            all_predictions.extend(pred_np)
-            all_labels.extend(lbl_np)
-            all_confidences.extend(conf_np)
-            all_correctness.extend(corr_np)
-
-            for i in range(batch_size):
-                lbl = int(lbl_np[i])
-                ok = int(corr_np[i])
-                cls_name = class_names[lbl]
-                meta_i = metas[i] if metas is not None else None
-                grp, vid_key = _parse_group_and_video(meta_i, total - batch_size + i, lbl, class_names)
-
-                all_groups.append(grp if grp is not None else "")
-                if grp is not None:
-                    group_clip_stats[grp][1] += 1
-                    group_clip_stats[grp][0] += ok
-                    class_group_clip_stats[(cls_name, grp)][1] += 1
-                    class_group_clip_stats[(cls_name, grp)][0] += ok
-                    video_logits[(cls_name, grp, vid_key)].append(logits_np[i])
-                    video_labels[(cls_name, grp, vid_key)] = lbl
-
-            if batch_idx % 10 == 0:
-                current_acc = 100.0 * correct / total
-                print(
-                    f"Batch [{batch_idx+1}/{len(test_loader)}] | "
-                    f"Loss: {loss.item():.4f} | "
-                    f"Running Acc: {current_acc:.2f}%",
-                    flush=True,
+            for k, orig_i in enumerate(target_indices.tolist()):
+                meta_i = metas[orig_i] if metas is not None else None
+                grp, vid_key = _parse_group_and_video(
+                    meta_i, seen_samples - batch_size + orig_i, target_idx, class_names
                 )
+                if grp is None:
+                    grp = "no_meta"
+                    vid_key = f"{target_class}_idx_{seen_samples - batch_size + orig_i}"
 
-    if total == 0:
-        raise ValueError("The test_loader returned no samples.")
+                pred_c = int(preds_np[k])
+                conf_c = float(confs_np[k])
+                ok = int(pred_c == target_idx)
 
-    test_loss = total_loss / total
-    accuracy = 100.0 * correct / total
-    top5_accuracy = 100.0 * top5_correct / total
-    predictions = np.asarray(all_predictions)
-    labels = np.asarray(all_labels)
-    confidences = np.asarray(all_confidences)
-    correctness = np.asarray(all_correctness, dtype=bool)
+                clip_stats[grp][1] += 1
+                clip_stats[grp][0] += ok
+                matched_target_clips += 1
 
-    print("\n========== FINAL RESULTS ==========")
-    print(f"Test Loss:     {test_loss:.4f}")
-    print(f"Top-1 Acc:     {accuracy:.2f}%")
-    print(f"Top-5 Acc:     {top5_accuracy:.2f}%")
+                group_preds[grp].append(pred_c)
+                group_confs[grp].append(conf_c)
+                video_logits[(grp, vid_key)].append(logits_np[k])
 
-    video_acc = None
-    if video_logits:
-        vid_correct = 0
-        target_grp_stats = defaultdict(lambda: [0, 0])
-        for (cls_name, grp, vid_key), l_list in video_logits.items():
-            mean_logit = np.mean(np.stack(l_list, axis=0), axis=0)
-            pred_v = int(np.argmax(mean_logit))
-            ok_v = int(pred_v == video_labels[(cls_name, grp, vid_key)])
-            vid_correct += ok_v
-            if cls_name == target_class:
-                target_grp_stats[grp][0] += ok_v
-                target_grp_stats[grp][1] += 1
-        video_acc = 100.0 * vid_correct / len(video_logits)
-        print(f"Video-Level:   {video_acc:.2f}% ({vid_correct}/{len(video_logits)})")
+    if matched_target_clips == 0:
+        raise ValueError(f"No samples found for target_class='{target_class}'.")
 
-    print("===================================\n", flush=True)
+
+    vid_stats = defaultdict(lambda: [0, 0])  # grp -> [correct_videos, total_videos]
+    for (grp, vid_key), l_list in video_logits.items():
+        mean_logit = np.mean(np.stack(l_list, axis=0), axis=0)
+        pred_v = int(np.argmax(mean_logit))
+        vid_stats[grp][1] += 1
+        vid_stats[grp][0] += int(pred_v == target_idx)
 
     plot_dir = Path(plot_dir)
     plot_dir.mkdir(parents=True, exist_ok=True)
 
-    # 1. Confusion Matrix
-    cm = np.zeros((num_classes, num_classes), dtype=np.int64)
-    np.add.at(cm, (labels, predictions), 1)
-    row_sums = cm.sum(axis=1, keepdims=True)
-    cm_normalized = np.divide(
-        cm, row_sums, out=np.zeros_like(cm, dtype=float), where=row_sums != 0
-    )
+    groups_sorted = sorted(clip_stats.keys())
+    rows = []
+    print(f"\n=== {target_class} (class {target_idx}) Group Breakdown ===")
+    for g in groups_sorted:
+        c_clip, n_clip = clip_stats[g]
+        c_vid, n_vid = vid_stats[g]
+        clip_acc = 100.0 * c_clip / max(1, n_clip)
+        vid_acc = 100.0 * c_vid / max(1, n_vid)
+        mean_conf = float(np.mean(group_confs[g])) if group_confs[g] else 0.0
 
-    fig, ax = plt.subplots(figsize=(16, 14))
-    im = ax.imshow(cm_normalized, interpolation="nearest", cmap="Blues", vmin=0, vmax=1)
-    ax.set_title("LoRaFB-SNet - Normalized Confusion Matrix", fontsize=17, fontweight="bold", pad=18)
-    ax.set_xlabel("Predicted Class", fontsize=12)
-    ax.set_ylabel("True Class", fontsize=12)
-    ax.set_xticks(np.arange(num_classes))
-    ax.set_yticks(np.arange(num_classes))
-    ax.set_xticklabels(class_names, rotation=90, fontsize=5)
-    ax.set_yticklabels(class_names, fontsize=5)
-    fig.colorbar(im, ax=ax, label="Normalized Frequency")
-    plt.tight_layout()
-    plt.savefig(plot_dir / "01_confusion_matrix.png", dpi=300, bbox_inches="tight")
-    plt.close()
+        wrong_preds = [p for p in group_preds[g] if p != target_idx]
+        top_wrong = (
+            max(set(wrong_preds), key=wrong_preds.count) if wrong_preds else -1
+        )
+        top_wrong_name = class_names[top_wrong] if top_wrong >= 0 else "-"
 
-    # 2. Per-Class Accuracy
-    class_accuracy = np.divide(
-        np.diag(cm),
-        row_sums.flatten(),
-        out=np.full(num_classes, np.nan),
-        where=row_sums.flatten() != 0,
-    ) * 100
-    valid_classes = np.where(~np.isnan(class_accuracy))[0]
-    sorted_classes = valid_classes[np.argsort(class_accuracy[valid_classes])]
-    selected = np.concatenate([sorted_classes[:20], sorted_classes[-20:]])
+        rows.append((g, c_clip, n_clip, clip_acc, c_vid, n_vid, vid_acc, mean_conf, top_wrong_name))
+        print(
+            f"  {g}: clip={c_clip}/{n_clip} ({clip_acc:5.1f}%) | "
+            f"video={c_vid}/{n_vid} ({vid_acc:5.1f}%) | "
+            f"conf={mean_conf:.2f} | top_err={top_wrong_name}"
+        )
 
-    fig, ax = plt.subplots(figsize=(13, 12))
-    values = class_accuracy[selected]
-    names = [class_names[i] for i in selected]
-    bars = ax.barh(names, values)
-    ax.set_title("Per-Class Recognition Accuracy", fontsize=16, fontweight="bold")
-    ax.set_xlabel("Accuracy (%)")
-    ax.set_xlim(0, 105)
-    ax.grid(axis="x", alpha=0.25)
-    for bar, value in zip(bars, values):
-        ax.text(value + 1, bar.get_y() + bar.get_height() / 2, f"{value:.1f}%", va="center", fontsize=8)
-    plt.tight_layout()
-    plt.savefig(plot_dir / "02_per_class_accuracy.png", dpi=300, bbox_inches="tight")
-    plt.close()
+    csv_path = plot_dir / f"{target_class}_group_breakdown.csv"
+    with open(csv_path, "w", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f)
+        writer.writerow([
+            "group", "correct_clips", "total_clips", "clip_acc_pct",
+            "correct_videos", "total_videos", "video_acc_pct",
+            "mean_conf", "top_wrong_class"
+        ])
+        for r in rows:
+            writer.writerow([
+                r[0], r[1], r[2], f"{r[3]:.2f}",
+                r[4], r[5], f"{r[6]:.2f}", f"{r[7]:.3f}", r[8]
+            ])
 
-    # 3. Confidence Distribution
-    correct_conf = confidences[correctness]
-    incorrect_conf = confidences[~correctness]
-    fig, ax = plt.subplots(figsize=(10, 6))
-    if len(correct_conf):
-        ax.hist(correct_conf, bins=30, alpha=0.65, density=True, label="Correct Predictions")
-    if len(incorrect_conf):
-        ax.hist(incorrect_conf, bins=30, alpha=0.65, density=True, label="Incorrect Predictions")
-    ax.set_title("Prediction Confidence Distribution", fontsize=16, fontweight="bold")
-    ax.set_xlabel("Maximum Softmax Probability")
-    ax.set_ylabel("Density")
-    ax.legend()
-    ax.grid(alpha=0.2)
-    plt.tight_layout()
-    plt.savefig(plot_dir / "03_confidence_distribution.png", dpi=300, bbox_inches="tight")
-    plt.close()
-
-    # 4. Batch Loss Curve
-    fig, ax = plt.subplots(figsize=(10, 6))
-    ax.plot(np.arange(1, len(batch_losses) + 1), batch_losses, linewidth=1.2, label="Batch Loss")
-    ax.set_title("Evaluation Loss Across Test Batches", fontsize=16, fontweight="bold")
-    ax.set_xlabel("Batch")
-    ax.set_ylabel("Cross Entropy Loss")
-    ax.legend()
-    ax.grid(alpha=0.25)
-    plt.tight_layout()
-    plt.savefig(plot_dir / "04_batch_loss.png", dpi=300, bbox_inches="tight")
-    plt.close()
-
-    # 5. Summary Figure
-    fig, ax = plt.subplots(figsize=(9, 5))
-    metric_names = ["Top-1 Accuracy", "Top-5 Accuracy"]
-    metric_values = [accuracy, top5_accuracy]
-    bars = ax.bar(metric_names, metric_values)
+    fig, ax = plt.subplots(figsize=(10, 4.5))
+    x = np.arange(len(groups_sorted))
+    clip_accs = [r[3] for r in rows]
+    vid_accs = [r[6] for r in rows]
+    w = 0.38
+    ax.bar(x - w / 2, clip_accs, width=w, label="Clip Acc (%)")
+    ax.bar(x + w / 2, vid_accs, width=w, label="Video Acc (%)")
+    ax.set_xticks(x)
+    ax.set_xticklabels(groups_sorted)
     ax.set_ylim(0, 105)
     ax.set_ylabel("Accuracy (%)")
-    ax.set_title("LoRaFB-SNet Performance Summary", fontsize=16, fontweight="bold")
-    for bar, value in zip(bars, metric_values):
-        ax.text(bar.get_x() + bar.get_width() / 2, value + 2, f"{value:.2f}%", ha="center", fontweight="bold")
-    ax.grid(axis="y", alpha=0.2)
+    ax.set_title(f"{target_class} Accuracy by Group")
+    ax.legend()
+    ax.grid(axis="y", alpha=0.25)
     plt.tight_layout()
-    plt.savefig(plot_dir / "05_performance_summary.png", dpi=300, bbox_inches="tight")
+    plt.savefig(plot_dir / f"{target_class}_group_accuracy.png", dpi=200)
     plt.close()
 
-    # 6. Group-level audit (when path/video_id metadata is available)
-    if group_clip_stats:
-        groups_sorted = sorted(group_clip_stats.keys())
-        grp_accs = [
-            100.0 * group_clip_stats[g][0] / max(1, group_clip_stats[g][1])
-            for g in groups_sorted
-        ]
-        with open(plot_dir / "group_accuracy.csv", "w", newline="", encoding="utf-8") as f:
-            writer = csv.writer(f)
-            writer.writerow(["group", "correct_clips", "total_clips", "clip_acc_pct"])
-            for g, acc in zip(groups_sorted, grp_accs):
-                c, n = group_clip_stats[g]
-                writer.writerow([g, c, n, f"{acc:.2f}"])
-
-        fig, ax = plt.subplots(figsize=(12, 5))
-        ax.bar(groups_sorted, grp_accs)
-        ax.set_ylim(0, 105)
-        ax.set_ylabel("Clip Accuracy (%)")
-        ax.set_title("Test Accuracy by Group (Group-Shift Audit)", fontsize=15, fontweight="bold")
-        ax.grid(axis="y", alpha=0.25)
-        plt.xticks(rotation=45)
-        plt.tight_layout()
-        plt.savefig(plot_dir / "06_group_accuracy.png", dpi=300, bbox_inches="tight")
-        plt.close()
-
-        print(f"=== {target_class} Video-Level Acc by Group ===")
-        for g in sorted(target_grp_stats):
-            c, n = target_grp_stats[g]
-            print(f"  {g}: {c}/{n} ({100.0 * c / max(1, n):.1f}%)")
-
-    np.savez(
-        plot_dir / "evaluation_metrics.npz",
-        predictions=predictions,
-        labels=labels,
-        confidences=confidences,
-        correctness=correctness,
-        groups=np.asarray(all_groups),
-        confusion_matrix=cm,
-        class_accuracy=class_accuracy,
-        batch_losses=np.asarray(batch_losses),
-        top1_accuracy=accuracy,
-        top5_accuracy=top5_accuracy,
-        video_accuracy=np.nan if video_acc is None else video_acc,
-        test_loss=test_loss,
-    )
-
-    print(f"All plots saved to: {plot_dir.resolve()}", flush=True)
+    overall_clip_acc = 100.0 * sum(v[0] for v in clip_stats.values()) / matched_target_clips
+    total_vids = sum(v[1] for v in vid_stats.values())
+    overall_vid_acc = 100.0 * sum(v[0] for v in vid_stats.values()) / max(1, total_vids)
 
     if return_details:
         return {
-            "top1_accuracy": accuracy,
-            "top5_accuracy": top5_accuracy,
-            "video_accuracy": video_acc,
-            "test_loss": test_loss,
+            "target_class": target_class,
+            "clip_acc": overall_clip_acc,
+            "video_acc": overall_vid_acc,
+            "groups": {r[0]: {"clip_acc": r[3], "video_acc": r[6], "top_wrong": r[8]} for r in rows},
+            "csv_path": str(csv_path),
         }
-    return accuracy, test_loss
+    return overall_clip_acc, overall_vid_acc
