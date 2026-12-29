@@ -28,7 +28,7 @@ IS_KAGGLE = (
 
 if IS_KAGGLE:
     DATA_ROOT = Path(
-        "/kaggle/input/datasets/matthewjansen/ucf101-action-recognition"
+        "/kaggle/input/datasets/mohammadmehranfar/ucf101"
     )
     ANNOTATION_ROOT = Path("/kaggle/working/annotations")
     COMPARISON_RESULT_ROOT = Path("/kaggle/working/compare_results")
