@@ -23,29 +23,39 @@ def load_class_index(class_ind_path: str | Path) -> dict[str, int]:
     return class_to_idx
 
 
+from pathlib import Path
+
+
 def build_combined_video_index(
     video_root: Path,
     skip_zero_byte: bool = True,
 ) -> tuple[dict[str, Path], dict[str, Path]]:
     """
-    Indexes .avi files across train/val/test without copying them.
+    Indexes .avi files under video_root without copying them.
     Returns:
       rel_index:  "<ClassName>/<clip>.avi" -> Path
       name_index: "<clip>.avi" -> Path (fallback)
     """
+    root = Path(video_root)
     rel_index: dict[str, Path] = {}
     name_index: dict[str, Path] = {}
 
-    for sub in video_root.iterdir():
-        sub_dir = video_root / sub
-        if not sub_dir.exists():
+    if not root.exists():
+        return rel_index, name_index
+
+    for avi_path in sorted(root.rglob("*.avi")):
+        if not avi_path.is_file():
             continue
-        if skip_zero_byte:
-            continue  # Skip zero-byte files to avoid decord errors
-        for avi_path in sub_dir.rglob("*.avi"):
-            rel_key = avi_path.relative_to(sub_dir).as_posix()
-            rel_index.setdefault(rel_key, avi_path)
-            name_index.setdefault(avi_path.name, avi_path)
+        if skip_zero_byte and avi_path.stat().st_size == 0:
+            continue
+
+        rel_key = avi_path.relative_to(root).as_posix()
+        parts = rel_key.split("/")
+        if len(parts) > 2 and parts[0] == "UCF-101":
+            rel_key = "/".join(parts[1:])
+
+        rel_index.setdefault(rel_key, avi_path)
+        name_index.setdefault(avi_path.name, avi_path)
 
     return rel_index, name_index
 
