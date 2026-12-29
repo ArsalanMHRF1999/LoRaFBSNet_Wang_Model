@@ -233,6 +233,27 @@ def _extract_batch_meta(batch, loader, batch_start_idx: int, batch_size: int):
             return out
     return None
 
+def _resolve_target_class(target_class, class_names):
+    if target_class in class_names:
+        idx = class_names.index(target_class)
+        return idx, class_names[idx]
+
+    if isinstance(target_class, int) or (isinstance(target_class, str) and target_class.isdigit()):
+        idx = int(target_class)
+        if 0 <= idx < len(class_names):
+            return idx, class_names[idx]
+
+    norm = lambda s: str(s).strip().lower().replace("_", "").replace(" ", "")
+    target_norm = norm(target_class)
+    for i, name in enumerate(class_names):
+        if norm(name) == target_norm:
+            return i, name
+
+    partial = [(i, name) for i, name in enumerate(class_names) if target_norm in norm(name)]
+    raise ValueError(
+        f"target_class '{target_class}' not found in class_names. "
+        f"Partial matches: {partial[:10]} | Sample class_names: {class_names[:5]}"
+    )
 
 def eval_by_group(
     model,
@@ -245,7 +266,7 @@ def eval_by_group(
     target_class="Basketball",
 ):
     model.eval()
-
+    target_idx, target_class = _resolve_target_class(target_class)
     if class_names is None:
         class_names = [str(i) for i in range(num_classes)]
     if len(class_names) != num_classes:
@@ -253,7 +274,6 @@ def eval_by_group(
     if target_class not in class_names:
         raise ValueError(f"target_class '{target_class}' not found in class_names.")
 
-    target_idx = class_names.index(target_class)
 
     clip_stats = defaultdict(lambda: [0, 0])       # grp -> [correct_clips, total_clips]
     video_logits = defaultdict(list)               # (grp, vid_key) -> list[logits_np]
