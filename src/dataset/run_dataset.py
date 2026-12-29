@@ -89,6 +89,7 @@ def dataset_report():
         test_loader=test_video_loader,
         device=DEVICE,
         num_classes=NUM_CLASSES,
+        class_names=getattr(test_dataset, "classes", None)
     )
 
     

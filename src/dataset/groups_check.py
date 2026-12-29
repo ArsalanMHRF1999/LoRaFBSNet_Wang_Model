@@ -217,7 +217,6 @@ def _extract_batch_meta(batch, loader, batch_start_idx: int, batch_size: int):
     elif isinstance(batch, (tuple, list)) and len(batch) > 2 and batch[2] is not None:
         return batch[2]
 
-    # Fallback: اگر DataLoader متادیتا نمی‌دهد، از dataset.samples بخوان
     ds = getattr(loader, "dataset", None)
     samples = getattr(ds, "samples", None)
     if samples is not None and batch_start_idx + batch_size <= len(samples):
@@ -266,7 +265,7 @@ def eval_by_group(
     test_loader,
     device,
     num_classes,
-    class_names=None,
+    class_names,
     plot_dir="evaluation_results_group",
     return_details=False,
     target_class="Basketball",
