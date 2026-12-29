@@ -3,6 +3,7 @@ from collections import defaultdict
 from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw
+import torch
 
 try:
     from decord import VideoReader, cpu
@@ -141,3 +142,47 @@ def audit_labels(
                 f"{name}: n={len(samples)}, min={min(labels)}, max={max(labels)}, "
                 f"unique={len(set(labels))}"
             )
+
+
+
+def audit_eval_parity(model, train_loader, test_loader, device):
+    model.eval()
+
+    bn_training = [
+        name for name, m in model.named_modules()
+        if isinstance(m, torch.nn.modules.batchnorm._BatchNorm) and m.training
+    ]
+    print(f"BatchNorm still in train mode: {len(bn_training)}")
+
+    for split_name, loader in [("train", train_loader), ("test", test_loader)]:
+        batch = next(iter(loader))
+        x = batch[0] if isinstance(batch, (tuple, list)) else batch["video"]
+        y = batch[1] if isinstance(batch, (tuple, list)) else batch["label"]
+        x_f = x.float()
+        print(
+            f"{split_name}: shape={tuple(x.shape)}, dtype={x.dtype}, "
+            f"min={x_f.min().item():.3f}, max={x_f.max().item():.3f}, "
+            f"mean={x_f.mean().item():.3f}, std={x_f.std().item():.3f}, "
+            f"y_range=({y.min().item()}, {y.max().item()})"
+        )
+
+    x_test = next(iter(test_loader))[0].to(device)
+    with torch.no_grad():
+        if hasattr(model, "reset"):
+            model.reset()
+        out1 = model(x_test)
+        if isinstance(out1, (tuple, list)):
+            out1 = out1[0]
+
+        if hasattr(model, "reset"):
+            model.reset()
+        out2 = model(x_test)
+        if isinstance(out2, (tuple, list)):
+            out2 = out2[0]
+
+        out3 = model(x_test)
+        if isinstance(out3, (tuple, list)):
+            out3 = out3[0]
+
+    print("max |out1 - out2| (with reset):", (out1 - out2).abs().max().item())
+    print("max |out1 - out3| (without reset):", (out1 - out3).abs().max().item())

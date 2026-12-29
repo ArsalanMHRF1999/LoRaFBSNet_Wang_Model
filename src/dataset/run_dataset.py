@@ -1,7 +1,10 @@
 from src.dataset.dataloaders import create_dataloaders
 from src.utils.paths import DATA_ROOT, TEST_SPLIT_FILE, TRAIN_SPLIT_FILE
 from src.utils.visualize_dataset import show_ucf_clip_sample_with_class
-from src.dataset.groups_check import make_group_contact_sheet, audit_labels
+from src.dataset.groups_check import make_group_contact_sheet, audit_labels, audit_eval_parity
+from src.train_feedback.load_weights import create_model
+from src.utils.model_configs import DEVICE, NUM_CLASSES
+from src.utils.paths import WEIGHTS_ROOT
 from PIL import Image
 from IPython.display import display
 from collections import Counter
@@ -47,21 +50,7 @@ def dataset_report():
     missing_in_test = [idx_to_class[i] for i in all_class_indices if test_counts[i] == 0]
     print("Classes with 0 val videos :", len(missing_in_val), missing_in_val[:10])
     print("Classes with 0 test videos:", len(missing_in_test), missing_in_test[:10])
-    
-    # Test visualization on any sample index
-    show_ucf_clip_sample_with_class(
-        test_video_loader.dataset,
-        idx_to_class,
-        sample_idx=10,
-        n_show=8,
-        title_prefix="Test UCF101 clip"
-    )
-    audit_labels(
-        train_dataset=train_dataset,
-        test_dataset=test_dataset,
-        class_ind_file=Path(DATA_ROOT) / "classInd.txt",
-        val_dataset=val_dataset
-    )
+
     out_img = Path("/kaggle/working/group_sheet_Basketball.png")
     make_group_contact_sheet(
         ucf_root=DATA_ROOT,
@@ -71,3 +60,28 @@ def dataset_report():
         out_path=out_img,
     )
     display(Image.open(out_img))
+
+    # Test visualization on any sample index
+    show_ucf_clip_sample_with_class(
+        test_video_loader.dataset,
+        idx_to_class,
+        sample_idx=10,
+        n_show=8,
+        title_prefix="Test UCF101 clip"
+    )
+
+    audit_labels(
+        train_dataset=train_dataset,
+        test_dataset=test_dataset,
+        class_ind_file=Path(DATA_ROOT) / "classInd.txt",
+        val_dataset=val_dataset
+    )
+
+    audit_eval_parity(
+        model = create_model(WEIGHTS_ROOT, num_classes=NUM_CLASSES, device=DEVICE),
+        train_loader=train_video_loader,
+        test_loader=test_video_loader,
+        device=DEVICE
+    )
+
+    
