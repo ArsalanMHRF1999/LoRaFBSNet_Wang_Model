@@ -80,3 +80,64 @@ def make_group_contact_sheet(
     out_path.parent.mkdir(parents=True, exist_ok=True)
     canvas.save(out_path)
     print(f"Saved: {out_path} | train groups: {sorted(train_g)} | test groups: {sorted(test_g)}")
+
+
+def parse_class_ind(class_ind_file: Path) -> dict[int, str]:
+    mapping = {}
+    for line in Path(class_ind_file).read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        idx_str, name = line.split()[:2]
+        mapping[int(idx_str) - 1] = name  # 0-based
+    return mapping
+
+
+def audit_labels(
+    train_dataset,
+    test_dataset,
+    class_ind_file: Path | None = None,
+    val_dataset=None,
+):
+    print("=== 1. Label Maps ===")
+    train_map = getattr(train_dataset, "class_to_idx", None)
+    test_map = getattr(test_dataset, "class_to_idx", None)
+    print("train class_to_idx == test class_to_idx:", train_map == test_map)
+
+    if class_ind_file and Path(class_ind_file).exists():
+        official_idx_to_name = parse_class_ind(Path(class_ind_file))
+        official_name_to_idx = {v: k for k, v in official_idx_to_name.items()}
+        if train_map is not None:
+            mismatches = [
+                (k, v, official_name_to_idx.get(k))
+                for k, v in train_map.items()
+                if official_name_to_idx.get(k) != v
+            ]
+            print(f"Mismatch vs classInd.txt: {len(mismatches)}")
+            if mismatches:
+                print("First 10 mismatches:", mismatches[:10])
+
+    print("\n=== 2. Split Sample Label Ranges ===")
+    for name, ds in [("train", train_dataset), ("val", val_dataset), ("test", test_dataset)]:
+        if ds is None:
+            continue
+        samples = getattr(ds, "samples", None)
+        if not samples:
+            print(f"{name}: no .samples attribute")
+            continue
+        labels = []
+        for s in samples:
+            if isinstance(s, dict):
+                lbl = s.get("label", s.get("target"))
+            elif isinstance(s, (tuple, list)):
+                # اغلب (path, label) یا (video_id, label, ...)
+                lbl = next((x for x in s[1:] if isinstance(x, int)), s[-1])
+            else:
+                lbl = getattr(s, "label", getattr(s, "target", None))
+            if isinstance(lbl, int):
+                labels.append(lbl)
+        if labels:
+            print(
+                f"{name}: n={len(samples)}, min={min(labels)}, max={max(labels)}, "
+                f"unique={len(set(labels))}"
+            )

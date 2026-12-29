@@ -1,6 +1,9 @@
 from src.dataset.dataloaders import create_dataloaders
-from src.utils.paths import DATA_ROOT
+from src.utils.paths import DATA_ROOT, TEST_SPLIT_FILE, TRAIN_SPLIT_FILE
 from src.utils.visualize_dataset import show_ucf_clip_sample_with_class
+from src.dataset.groups_check import make_group_contact_sheet, audit_labels
+from PIL import Image
+from IPython.display import display
 from collections import Counter
 from pathlib import Path
 import csv
@@ -53,3 +56,18 @@ def dataset_report():
         n_show=8,
         title_prefix="Test UCF101 clip"
     )
+    audit_labels(
+        train_dataset=train_dataset,
+        test_dataset=test_dataset,
+        class_ind_file=Path(DATA_ROOT) / "classInd.txt",
+        val_dataset=val_dataset
+    )
+    out_img = Path("/kaggle/working/group_sheet_Basketball.png")
+    make_group_contact_sheet(
+        ucf_root=DATA_ROOT,
+        class_name="Basketball",
+        train_list_file=TRAIN_SPLIT_FILE,
+        test_list_file=TEST_SPLIT_FILE,
+        out_path=out_img,
+    )
+    display(Image.open(out_img))

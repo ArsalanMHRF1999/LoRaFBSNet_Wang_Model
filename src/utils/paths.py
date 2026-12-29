@@ -39,14 +39,8 @@ if IS_KAGGLE:
         "/kaggle/input/models/mohammadmehranfar/lora-weights/"
         "pytorch/default/1/lorafb_snet18.pth"
     )
-    FEEDBACK_CHECKPOINTS = {
-        "Feedback 4-3": Path(
-            "/kaggle/input/models/mohammadmehranfar/4-3-feedback/pytorch/default/1/best_feedback_model.pth"
-        ),
-        "Feedback 3-2": Path(
-            "/kaggle/input/models/mohammadmehranfar/3-2-feedback/pytorch/default/1/best_feedback_model.pth"
-        ),
-    }
+
+    FEEDBACK_CHECKPOINTS = Path("/kaggle/input/datasets/hamidmehranfar01/lorafb-feedback-weights/feedback_weights/weights")
 
 else:
     DATA_STORAGE = Path(r"D:\Arsalan_project")
