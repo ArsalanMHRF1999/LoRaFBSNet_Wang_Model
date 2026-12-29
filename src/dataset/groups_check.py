@@ -209,7 +209,7 @@ def _parse_group_and_video(meta_item, fallback_idx: int, label: int, class_names
     return grp, vid_key
 
 
-def evalـby_group(
+def eval_by_group(
     model,
     test_loader,
     device,
