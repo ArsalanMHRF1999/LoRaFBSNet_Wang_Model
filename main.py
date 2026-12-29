@@ -7,7 +7,7 @@ import torch
 from pathlib import Path
 from src.dataset.dataloaders import create_dataloaders
 from src.dataset.ucf101_withID import create_test_loaders
-from src.utils.paths import COMPARISON_RESULT_ROOT, WEIGHTS_ROOT, DATA_ROOT, SPLIT_ROOT
+from src.utils.paths import COMPARISON_RESULT_ROOT, WEIGHTS_ROOT, DATA_ROOT, TRAIN_SPLIT_FILE, TEST_SPLIT_FILE
 from src.train_feedback.load_weights import load_feedback_checkpoint, create_model
 from src.train_feedback.train import train_model
 from IPython.display import display
@@ -119,8 +119,8 @@ if __name__ == "__main__":
     make_group_contact_sheet(
         ucf_root=DATA_ROOT,
         class_name="Basketball",
-        train_list_file=SPLIT_ROOT / "trainlist01.txt",
-        test_list_file=SPLIT_ROOT / "testlist01.txt",
+        train_list_file=TRAIN_SPLIT_FILE,
+        test_list_file=TEST_SPLIT_FILE,
         out_path=out_img,
     )
     display(Image.open(out_img))
