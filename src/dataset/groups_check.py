@@ -136,7 +136,6 @@ def audit_labels(
             if isinstance(s, dict):
                 lbl = s.get("label", s.get("target"))
             elif isinstance(s, (tuple, list)):
-                # اغلب (path, label) یا (video_id, label, ...)
                 lbl = next((x for x in s[1:] if isinstance(x, int)), s[-1])
             else:
                 lbl = getattr(s, "label", getattr(s, "target", None))

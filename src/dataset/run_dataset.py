@@ -7,6 +7,7 @@ from src.dataset.groups_check import (
     eval_by_group,
     eval_collapse_classes_by_group
 )
+from src.dataset.dataset_solutions import evaluate_model
 from src.train_feedback.load_weights import create_model
 from src.utils.model_configs import DEVICE, NUM_CLASSES
 from src.utils.paths import WEIGHTS_ROOT
@@ -15,6 +16,7 @@ from IPython.display import display
 from collections import Counter
 from pathlib import Path
 import csv
+import numpy as np
 
 def dataset_report():
     train_dataset, train_video_loader = create_dataloaders("train")
@@ -75,19 +77,19 @@ def dataset_report():
         title_prefix="Test UCF101 clip"
     )
 
-    audit_labels(
-        train_dataset=train_dataset,
-        test_dataset=test_dataset,
-        class_ind_file=Path(DATA_ROOT) / "classInd.txt",
-        val_dataset=val_dataset
-    )
+    # audit_labels(
+    #     train_dataset=train_dataset,
+    #     test_dataset=test_dataset,
+    #     class_ind_file=Path(DATA_ROOT) / "classInd.txt",
+    #     val_dataset=val_dataset
+    # )
 
-    audit_eval_parity(
-        model = create_model(WEIGHTS_ROOT, num_classes=NUM_CLASSES, device=DEVICE),
-        train_loader=train_video_loader,
-        test_loader=test_video_loader,
-        device=DEVICE
-    )
+    # audit_eval_parity(
+    #     model = create_model(WEIGHTS_ROOT, num_classes=NUM_CLASSES, device=DEVICE),
+    #     train_loader=train_video_loader,
+    #     test_loader=test_video_loader,
+    #     device=DEVICE
+    # )
 
     # eval_by_group(
     #     model = create_model(WEIGHTS_ROOT, num_classes=NUM_CLASSES, device=DEVICE),
@@ -97,12 +99,35 @@ def dataset_report():
     #     class_names=getattr(test_dataset, "classes", None)
     # )
 
-    eval_collapse_classes_by_group(
-        model = create_model(WEIGHTS_ROOT, num_classes=NUM_CLASSES, device=DEVICE),
+    # eval_collapse_classes_by_group(
+    #     model = create_model(WEIGHTS_ROOT, num_classes=NUM_CLASSES, device=DEVICE),
+    #     test_loader=test_video_loader,
+    #     device=DEVICE,
+    #     num_classes=NUM_CLASSES,
+    #     class_names=getattr(test_dataset, "classes", None)
+    # )
+    train_counts = np.zeros(NUM_CLASSES, dtype=np.int64)
+    ds = getattr(train_video_loader, "dataset", None)
+    if hasattr(ds, "samples"):
+        for s in ds.samples:
+            lbl = s[1] if isinstance(s, (tuple, list)) else s["label"]
+            train_counts[int(lbl)] += 1
+    elif hasattr(ds, "targets"):
+        vals, cnts = np.unique(ds.targets, return_counts=True)
+        train_counts[vals.astype(int)] = cnts
+    else:
+        for batch in train_video_loader:
+            lbls = batch["label"] if isinstance(batch, dict) else batch[1]
+            vals, cnts = np.unique(lbls.cpu().numpy(), return_counts=True)
+            train_counts[vals.astype(int)] += cnts
+    evaluate_model(
+        model=create_model(WEIGHTS_ROOT, num_classes=NUM_CLASSES, device=DEVICE),
         test_loader=test_video_loader,
         device=DEVICE,
         num_classes=NUM_CLASSES,
-        class_names=getattr(test_dataset, "classes", None)
+        class_names=getattr(test_dataset, "classes", None),
+        save_logits=True,
+        train_counts=train_counts
     )
 
     
