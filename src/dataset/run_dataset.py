@@ -136,26 +136,26 @@ def dataset_report():
     #     train_counts=train_counts
     # )
 
-    audit_fold(
-        model=model,
-        test_loader=test_video_loader,
-        device=DEVICE,
-        num_classes=NUM_CLASSES,
-        fold_name="fold1",
-    )
-
-    # run_ablation_finetune(
+    # audit_fold(
     #     model=model,
-    #     train_loader=train_video_loader,
     #     test_loader=test_video_loader,
     #     device=DEVICE,
     #     num_classes=NUM_CLASSES,
-    #     epochs=5,
-    #     label_smoothing=0.05,
-    #     lr_backbone=2e-5,
-    #     lr_head=3e-4,
-    #     weight_decay=2e-4,
+    #     fold_name="fold1",
     # )
+
+    run_ablation_finetune(
+        model=model,
+        train_loader=train_video_loader,
+        test_loader=test_video_loader,
+        device=DEVICE,
+        num_classes=NUM_CLASSES,
+        epochs=5,
+        label_smoothing=0.05,
+        lr_backbone=2e-5,
+        lr_head=3e-4,
+        weight_decay=2e-4,
+    )
 
 
 
